@@ -2,8 +2,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  future: {
-    webpack5: true
+  // type-graphql and TypeORM derive GraphQL type and table names from class
+  // names, so server bundles must keep them unmangled.
+  experimental: {
+    serverMinification: false,
   },
   webpack: function (config, options) {
     config.experiments = { topLevelAwait: true, layers: true }
