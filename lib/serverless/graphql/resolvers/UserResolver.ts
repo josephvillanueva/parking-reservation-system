@@ -87,14 +87,14 @@ export class UserResolver {
       user.password = await hashPassword(password)
       await user.save()
     }
-    setSessionCookie(context.res, user.userId)
+    await setSessionCookie(context.req, context.res, user.userId)
     return { user }
   }
 
   @Mutation(() => Boolean)
   @Authorized()
   async logout(@Ctx() context: IContext): Promise<boolean> {
-    clearSessionCookie(context.req, context.res)
+    await clearSessionCookie(context.req, context.res)
     return true
   }
 

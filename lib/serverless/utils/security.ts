@@ -1,6 +1,6 @@
 import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } from "crypto"
 import { promisify } from "util"
-import { getCookie, setCookies } from "cookies-next"
+import { deleteCookie, getCookie, setCookie } from "cookies-next/server"
 import type { NextApiRequest, NextApiResponse } from "next"
 
 const scrypt = promisify(scryptCallback)
@@ -34,13 +34,13 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
 
-export function setSessionCookie(res: NextApiResponse, userId: number): void {
+export async function setSessionCookie(req: NextApiRequest, res: NextApiResponse, userId: number): Promise<void> {
   const secret = sessionSecret()
   if (!secret) throw new Error("SESSION_SECRET must contain at least 32 characters")
   const value = String(userId)
   const token = `${value}.${signature(value, secret).toString("base64url")}`
-  setCookies(SESSION_COOKIE, token, {
-    req: undefined,
+  await setCookie(SESSION_COOKIE, token, {
+    req,
     res,
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -50,21 +50,20 @@ export function setSessionCookie(res: NextApiResponse, userId: number): void {
   })
 }
 
-export function clearSessionCookie(req: NextApiRequest, res: NextApiResponse): void {
-  setCookies(SESSION_COOKIE, "", {
+export async function clearSessionCookie(req: NextApiRequest, res: NextApiResponse): Promise<void> {
+  await deleteCookie(SESSION_COOKIE, {
     req,
     res,
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
-    maxAge: -1,
     path: "/",
   })
 }
 
-export function getSessionUserId(req: NextApiRequest, res: NextApiResponse): number | null {
+export async function getSessionUserId(req: NextApiRequest, res: NextApiResponse): Promise<number | null> {
   const secret = sessionSecret()
-  const token = getCookie(SESSION_COOKIE, { req, res })?.toString()
+  const token = (await getCookie(SESSION_COOKIE, { req, res }))?.toString()
   if (!secret || !token) return null
   const separator = token.lastIndexOf(".")
   if (separator < 1) return null

@@ -210,7 +210,7 @@ const ParkModal: React.FC<any> = ({ fetchParkingSlots }) => {
                     <Text>Check In Time:</Text>
                     <DatePicker
                       name="checkInTime"
-                      minDate={checkInTime}
+                      minDate={checkInTime ?? undefined}
                       required
                       selected={checkInTime}
                       onChange={(date) => setCheckInTime(date)}
