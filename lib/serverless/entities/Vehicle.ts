@@ -1,22 +1,27 @@
 import { ObjectType, Field, ID } from "type-graphql"
 import {
   Entity,
-  BaseEntity,
   PrimaryGeneratedColumn,
   Column,
   OneToOne,
   Relation,
   ManyToOne,
 } from "typeorm"
-import { VehicleSize } from "../../../src/types"
-import { FLAT_RATE_DURATION, getHoursDiff, getRate } from "../utils/rate"
+import { calculateFee } from "../domain/fees"
+import { VehicleSize } from "../domain/sizes"
+import { MS_PER_HOUR } from "../domain/time"
+import { numericColumn } from "../infrastructure/numericColumn"
 import { EntryPoint } from "./EntryPoint"
 import { ParkingLot } from "./ParkingLot"
 import { ParkingSlot } from "./ParkingSlot"
 
+/**
+ * A vehicle and the billing state of its current or most recent stay. Billing
+ * rules live in lib/serverless/domain/stay.ts; this class only maps columns.
+ */
 @ObjectType()
 @Entity()
-export class Vehicle extends BaseEntity {
+export class Vehicle {
   @Field(() => ID)
   @PrimaryGeneratedColumn()
   id!: number
@@ -35,18 +40,18 @@ export class Vehicle extends BaseEntity {
 
   @Field(() => Date, { nullable: true })
   @Column({ type: "timestamptz" })
-  checkInTime?: Date = new Date()
+  checkInTime!: Date
 
   @Field(() => Date, { nullable: true })
   @Column({ type: "timestamptz", nullable: true })
-  lastCheckInTime?: Date | null
+  lastCheckInTime!: Date | null
 
   @Field(() => Date, { nullable: true })
   @Column({ type: "timestamptz", nullable: true })
-  checkOutTime?: Date | null
+  checkOutTime!: Date | null
 
   @Field(() => Number, { defaultValue: 0 })
-  @Column({ type: "numeric", default: 0 })
+  @Column({ type: "numeric", default: 0, transformer: numericColumn })
   hoursParked: number = 0
 
   @Field(() => ParkingSlot, { nullable: true })
@@ -64,68 +69,29 @@ export class Vehicle extends BaseEntity {
   lastParkingLot?: Relation<ParkingLot> | null
 
   @Field(() => Number, { nullable: true })
-  @Column({ type: "numeric", nullable: true })
-  lastBillPaid?: number
+  @Column({ type: "numeric", nullable: true, transformer: numericColumn })
+  lastBillPaid!: number | null
 
   @Field(() => Number, { defaultValue: 0 })
-  @Column({ type: "numeric", default: 0 })
+  @Column({ type: "numeric", default: 0, transformer: numericColumn })
   totalContinuousBill: number = 0
 
   @Field(() => Boolean, { defaultValue: false })
   @Column({ type: "boolean", default: false })
   isContinuousRate: boolean = false
 
-  @Field(() => Number)
-  async totalBill(checkOutTime?: Date): Promise<number> {
-    if (
-      this.checkInTime &&
-      this.checkOutTime &&
-      this.lastCheckInTime &&
-      checkOutTime
-    ) {
-      let newHoursParked = getHoursDiff(
-        this.lastCheckInTime ? this.lastCheckInTime : new Date(),
-        checkOutTime
-      )
-      const currentHoursParked = this.hoursParked
-      const totalHoursParked = Math.ceil(
-        parseFloat(currentHoursParked.toString()) +
-          parseFloat(newHoursParked.toString())
-      )
-
-      if (totalHoursParked <= FLAT_RATE_DURATION) {
-        return 0
-      }
-
-      if (Math.ceil(currentHoursParked) < FLAT_RATE_DURATION) {
-        newHoursParked -= FLAT_RATE_DURATION - Math.ceil(currentHoursParked)
-      }
-
-
-      return await getRate({
-        _parkingSlotType: this.parkingSlot?.type,
-        _hours: newHoursParked,
-        _isContinuous: this.isContinuousRate,
-      })
-    }
-
-    return await getRate({
-      _parkingSlotType: this.parkingSlot?.type,
-      _checkInTime: this.checkInTime,
-      _checkOutTime: checkOutTime ? checkOutTime : this.checkOutTime,
-    })
-  }
-
-
-  _isContinuousRate(newCheckInTime: Date): boolean {
-    if (this.checkOutTime) {
-      const reEntryDuration = Math.ceil(
-        Math.abs(newCheckInTime.getTime() - this.checkOutTime.getTime()) / 36e5
-      )
-
-      return reEntryDuration <= 1
-    }
-
-    return false
+  /**
+   * Fee from the stay's check-in to its last check-out (or now), charged as a
+   * new stay, or 0 when the slot relation is not loaded. Kept for API
+   * compatibility; checkout uses `getFeeToPay`, which applies every rule.
+   */
+  @Field(() => Number, {
+    deprecationReason: "Use getFeeToPay, which applies the continuous-stay rules.",
+  })
+  totalBill(): number {
+    if (!this.parkingSlot) return 0
+    const end = this.checkOutTime ?? new Date()
+    const hours = Math.ceil(Math.abs(end.getTime() - this.checkInTime.getTime()) / MS_PER_HOUR)
+    return calculateFee({ slotType: this.parkingSlot.type, hours, continuous: false })
   }
 }

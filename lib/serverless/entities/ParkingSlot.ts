@@ -1,7 +1,6 @@
 import { ObjectType, Field, ID } from "type-graphql"
 import {
   Entity,
-  BaseEntity,
   PrimaryGeneratedColumn,
   Column,
   ManyToOne,
@@ -10,14 +9,14 @@ import {
   JoinColumn,
   OneToMany,
 } from "typeorm"
-import { ParkingType } from "../../../src/types"
+import { ParkingType } from "../domain/sizes"
 import { EntryPointToParkingSlotDistance } from "./EntryPointToParkingSlotDistance"
 import { ParkingLot } from "./ParkingLot"
 import { Vehicle } from "./Vehicle"
 
 @ObjectType()
 @Entity()
-export class ParkingSlot extends BaseEntity {
+export class ParkingSlot {
   @Field(() => ID)
   @PrimaryGeneratedColumn()
   id!: number

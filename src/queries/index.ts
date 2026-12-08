@@ -94,7 +94,7 @@ export const GET_VEHICLE_BY_PLATE_NUMBER = gql`
 `
 
 export const GET_FEE_TO_PAY = gql`
-  query Query($checkOutTime: DateTime!, $id: Float!) {
+  query GetFeeToPay($checkOutTime: DateTimeISO!, $id: Float!) {
     getFeeToPay(checkOutTime: $checkOutTime, id: $id)
   }
 `

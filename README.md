@@ -15,7 +15,7 @@ Slotwise is a parking lot management app. Operators define lots with several ent
 
 ## Fee rules
 
-Implemented in `lib/serverless/utils/rate.ts` and `lib/serverless/entities/Vehicle.ts`. Parked time is rounded up to whole hours. Amounts are in pesos.
+Implemented in `lib/serverless/domain/fees.ts` and `lib/serverless/domain/stay.ts` (see [ADR 0006](docs/adr/0006-fee-rules.md)). Parked time is rounded up to whole hours. Amounts are in pesos.
 
 | Rule | Amount |
 | --- | --- |
@@ -26,7 +26,7 @@ Implemented in `lib/serverless/utils/rate.ts` and `lib/serverless/entities/Vehic
 | Each full 24-hour block | 5,000 |
 
 - Stays longer than 24 hours are charged 5,000 per full 24-hour block plus the hourly slot rate for the remaining hours. The flat rate does not apply on top of the daily rate.
-- **Continuous rate:** a vehicle that returns within one hour of its last check-out continues the same stay. The flat rate is not charged again, hours already parked count toward the 3-hour flat window, and the original check-in time is kept.
+- **Continuous rate:** a vehicle that returns to the same lot within one hour of its last check-out continues the same stay. The flat rate is not charged again, hours already parked count toward the 3-hour flat window, and the original check-in time is kept. A vehicle returning later starts a new stay and pays like a first-time vehicle.
 
 Examples: 4 hours in a small slot costs 60; 24 hours in a small slot costs 460; 25 hours in a large slot costs 5,100.
 
@@ -40,6 +40,8 @@ Examples: 4 hours in a small slot costs 60; 24 hours in a small slot costs 460; 
 
 ## Architecture
 
+See [docs/architecture.md](docs/architecture.md) for layers, request flow and trade-offs, and [docs/adr/](docs/adr/) for the decisions behind them.
+
 ```
 pages/
   index.tsx               Lot overview and "Add Parking Lot"
@@ -47,13 +49,15 @@ pages/
   parking-lot/[id].tsx    Slots, entrances, park and checkout
   api/graphql/index.ts    GraphQL endpoint (POST only)
 lib/serverless/
+  domain/                 Pure business rules: allocation, fees, stays, validation
+  application/            ParkingService use cases and persistence ports
+  infrastructure/         TypeORM adapter, data source, migrations
   entities/               TypeORM entities, also exposed as GraphQL types
-  graphql/resolvers/      ParkingLotResolver, VehicleResolver, UserResolver
-  graphql/args/           Input types for createParkingLot, park and unpark
-  utils/rate.ts           Fee calculation
+  graphql/                Resolvers, input types, context, error mapping
+  config.ts               Validated environment configuration
   utils/security.ts       Password hashing and session cookies
-  utils/db.ts             PostgreSQL data source
   compose/                Dockerfiles and Postgres backup scripts
+scripts/migrate.ts        Apply, revert or list migrations
 src/
   components/             Chakra UI components (lists, modals, nav bar)
   queries/, mutations/    GraphQL documents used by the client
@@ -83,7 +87,9 @@ The endpoint is `POST /api/graphql`. Introspection is enabled outside production
 | `me`, `getUser(userId)` | query | none / session (own record only) |
 | `registerUser(firstName, lastName, username, password)` | mutation | open only while no account exists |
 
-`park` and `unpark` return `{ errorMessage, vehicle }` so the UI can show business-rule errors such as "No available parking slot."
+`park` and `unpark` return `{ errorMessage, vehicle }` so the UI can show business-rule errors such as "No available parking slot." Other operations report business-rule errors as GraphQL errors with `extensions.code` (`BAD_USER_INPUT`, `NOT_FOUND`, `CONFLICT`, `FORBIDDEN`); unexpected errors are masked as `Internal server error` in production.
+
+`park` and `unpark` run in a database transaction and lock the rows they change, so concurrent requests never take the same slot.
 
 ## Getting started
 
@@ -95,7 +101,9 @@ cp .env.local.example .env.local   # then replace every placeholder
 yarn dev
 ```
 
-Open http://localhost:3000. Outside production, TypeORM synchronizes the schema on first connection.
+Open http://localhost:3000. In development (`yarn dev`), TypeORM synchronizes the schema on first connection. Every other environment uses migrations (see [Database migrations](#database-migrations)).
+
+Configuration is validated on the first API request; a missing or invalid variable fails with a list of every problem.
 
 ### Create the operator account
 
@@ -122,7 +130,8 @@ Set these in `.env.local` for development and in the hosting provider for produc
 
 | Name | Purpose |
 | --- | --- |
-| `DB_HOST` | PostgreSQL host (port 5432) |
+| `DB_HOST` | PostgreSQL host |
+| `DB_PORT` | PostgreSQL port (optional, default 5432) |
 | `DB_NAME` | Database name |
 | `DB_USER` | Database user |
 | `DB_PASS` | Database password |
@@ -142,12 +151,21 @@ The Docker Postgres container reads `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_
 | `yarn typecheck` | TypeScript check without emitting |
 | `yarn test` | Vitest unit tests |
 | `yarn test:ci-gate` | Regression tests for the CircleCI run gate |
+| `yarn db:migrate` | Apply pending migrations |
+| `yarn db:migrate:revert` | Revert the most recent migration |
+| `yarn db:migrate:status` | Report whether migrations are pending |
+
+## Database migrations
+
+Migrations live in `lib/serverless/infrastructure/migrations/` and are registered in `lib/serverless/infrastructure/dataSource.ts`. The migration scripts read the same `DB_*` variables as the app and never synchronize the schema. The initial migration adopts an existing database created by `synchronize` without changes. See [ADR 0004](docs/adr/0004-schema-migrations.md).
 
 ## Testing
 
 `yarn test` runs Vitest on:
 
-- `tests/rate.test.ts`: fee rules for every slot size, including flat, hourly and daily rates
+- `lib/serverless/domain/*.test.ts`: fees, slot allocation, continuous stays, check-in and check-out validation, lot layout, plate, size and registration rules
+- `lib/serverless/application/ParkingService.test.ts`: park, unpark, fee quotes and lot creation against an in-memory store, including rollback and a slot taken by a concurrent request
+- `lib/serverless/config.test.ts` and `lib/serverless/graphql/errors.test.ts`: configuration validation and error mapping
 - `lib/serverless/utils/security.test.ts`: password hashing and legacy password verification
 - `tests/ci-lint-guard.test.js`: the CircleCI lint guard
 
@@ -160,7 +178,7 @@ Tests do not need a database.
 
 ## Deployment
 
-The app is built for [Vercel](https://vercel.com/). Set the environment variables above in the project settings and point `NEXT_PUBLIC_GRAPHQL_URL` at `https://<your-domain>/api/graphql`. Production disables schema synchronization, so apply schema changes with reviewed TypeORM migrations before deploying.
+The app is built for [Vercel](https://vercel.com/). Set the environment variables above in the project settings and point `NEXT_PUBLIC_GRAPHQL_URL` at `https://<your-domain>/api/graphql`. Production disables schema synchronization, so run `yarn db:migrate` against the production database before deploying a schema change.
 
 `middleware.ts` currently answers every request with `503 This application is temporarily unavailable.` This keeps public deployments offline; remove or change it to serve the app.
 

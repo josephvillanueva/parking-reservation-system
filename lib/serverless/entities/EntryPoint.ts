@@ -1,7 +1,6 @@
 import { ObjectType, Field, ID } from "type-graphql"
 import {
   Entity,
-  BaseEntity,
   PrimaryGeneratedColumn,
   Column,
   ManyToOne,
@@ -14,7 +13,7 @@ import { Vehicle } from "./Vehicle"
 
 @ObjectType()
 @Entity()
-export class EntryPoint extends BaseEntity {
+export class EntryPoint {
   @Field(() => ID)
   @PrimaryGeneratedColumn()
   id!: number

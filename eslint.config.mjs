@@ -26,6 +26,22 @@ export default tseslint.config(
     },
   },
   {
+    // Server code (domain, application, infrastructure, API) is fully typed.
+    files: ["lib/**/*.ts", "pages/api/**/*.ts", "scripts/**/*.ts", "middleware.ts"],
+    rules: {
+      "@typescript-eslint/no-explicit-any": "error",
+      "no-console": ["error", { allow: ["error"] }],
+    },
+  },
+  {
+    // Not for entities, args or resolvers: TypeGraphQL reads decorator
+    // metadata, which needs value imports of the classes in signatures.
+    files: ["lib/serverless/{domain,application,infrastructure}/**/*.ts", "lib/serverless/config.ts"],
+    rules: {
+      "@typescript-eslint/consistent-type-imports": ["error", { fixStyle: "separate-type-imports" }],
+    },
+  },
+  {
     files: ["**/*.js", "**/*.cjs"],
     rules: {
       "@typescript-eslint/no-require-imports": "off",

@@ -2,27 +2,41 @@ import { createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual } fr
 import { promisify } from "util"
 import { deleteCookie, getCookie, setCookie } from "cookies-next/server"
 import type { NextApiRequest, NextApiResponse } from "next"
+import { serverConfig } from "../config"
 
 const scrypt = promisify(scryptCallback)
 const SESSION_COOKIE = "parking_session"
-
-function sessionSecret(): string | null {
-  const secret = process.env.SESSION_SECRET
-  return secret && secret.length >= 32 ? secret : null
-}
+const SESSION_MAX_AGE_SECONDS = 60 * 60 * 8
+const HASH_PREFIX = "scrypt$"
 
 function signature(value: string, secret: string): Buffer {
   return createHmac("sha256", secret).update(value).digest()
 }
 
+function cookieOptions(req: NextApiRequest, res: NextApiResponse) {
+  return {
+    req,
+    res,
+    httpOnly: true,
+    secure: serverConfig().isProduction,
+    sameSite: "lax" as const,
+    path: "/",
+  }
+}
+
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString("hex")
   const derivedKey = (await scrypt(password, salt, 64)) as Buffer
-  return `scrypt$${salt}$${derivedKey.toString("hex")}`
+  return `${HASH_PREFIX}${salt}$${derivedKey.toString("hex")}`
+}
+
+/** True for passwords stored before hashing was introduced. */
+export function needsRehash(stored: string): boolean {
+  return !stored.startsWith(HASH_PREFIX)
 }
 
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
-  if (!stored.startsWith("scrypt$")) {
+  if (needsRehash(stored)) {
     if (password.length !== stored.length) return false
     return timingSafeEqual(Buffer.from(password), Buffer.from(stored))
   }
@@ -34,44 +48,35 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return expected.length === actual.length && timingSafeEqual(expected, actual)
 }
 
-export async function setSessionCookie(req: NextApiRequest, res: NextApiResponse, userId: number): Promise<void> {
-  const secret = sessionSecret()
-  if (!secret) throw new Error("SESSION_SECRET must contain at least 32 characters")
+export async function setSessionCookie(
+  req: NextApiRequest,
+  res: NextApiResponse,
+  userId: number
+): Promise<void> {
   const value = String(userId)
-  const token = `${value}.${signature(value, secret).toString("base64url")}`
+  const token = `${value}.${signature(value, serverConfig().sessionSecret).toString("base64url")}`
   await setCookie(SESSION_COOKIE, token, {
-    req,
-    res,
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    maxAge: 60 * 60 * 8,
-    path: "/",
+    ...cookieOptions(req, res),
+    maxAge: SESSION_MAX_AGE_SECONDS,
   })
 }
 
 export async function clearSessionCookie(req: NextApiRequest, res: NextApiResponse): Promise<void> {
-  await deleteCookie(SESSION_COOKIE, {
-    req,
-    res,
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-  })
+  await deleteCookie(SESSION_COOKIE, cookieOptions(req, res))
 }
 
-export async function getSessionUserId(req: NextApiRequest, res: NextApiResponse): Promise<number | null> {
-  const secret = sessionSecret()
+export async function getSessionUserId(
+  req: NextApiRequest,
+  res: NextApiResponse
+): Promise<number | null> {
   const token = (await getCookie(SESSION_COOKIE, { req, res }))?.toString()
-  if (!secret || !token) return null
+  if (!token) return null
   const separator = token.lastIndexOf(".")
   if (separator < 1) return null
   const value = token.slice(0, separator)
   const supplied = Buffer.from(token.slice(separator + 1), "base64url")
-  const expected = signature(value, secret)
+  const expected = signature(value, serverConfig().sessionSecret)
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return null
   const userId = Number(value)
   return Number.isSafeInteger(userId) && userId > 0 ? userId : null
 }
-

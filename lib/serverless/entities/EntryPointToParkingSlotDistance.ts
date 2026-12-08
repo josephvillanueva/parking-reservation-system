@@ -1,24 +1,24 @@
 import { ObjectType, Field, ID } from "type-graphql"
 import {
   Entity,
-  BaseEntity,
   PrimaryGeneratedColumn,
   Column,
   ManyToOne,
   Relation,
 } from "typeorm"
+import { numericColumn } from "../infrastructure/numericColumn"
 import { EntryPoint } from "./EntryPoint"
 import { ParkingSlot } from "./ParkingSlot"
 
 @ObjectType()
 @Entity()
-export class EntryPointToParkingSlotDistance extends BaseEntity {
+export class EntryPointToParkingSlotDistance {
   @Field(() => ID)
   @PrimaryGeneratedColumn()
   id!: number
 
   @Field(() => Number)
-  @Column("numeric")
+  @Column("numeric", { transformer: numericColumn })
   distance!: number
 
   @Field(() => ParkingSlot)
