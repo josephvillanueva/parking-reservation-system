@@ -1,11 +1,11 @@
-FROM node:alpine
+FROM node:22-alpine
 
-WORKDIR /usr/src/app/my-app
+WORKDIR /usr/src/app/slotwise
 
-COPY package*.json ./
+COPY package.json yarn.lock ./
 
-RUN npm install --force --legacy-peer-deps
+RUN yarn install --frozen-lockfile
 
 EXPOSE 3000
 
-CMD ["npm", "run", "dev"]
+CMD ["yarn", "dev"]
