@@ -1,4 +1,3 @@
-/* eslint-disable no-undef */
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -7,7 +6,7 @@ const nextConfig = {
   experimental: {
     serverMinification: false,
   },
-  webpack: function (config, options) {
+  webpack: function (config) {
     config.experiments = { topLevelAwait: true, layers: true }
     config.watchOptions = {
       poll: 1000,   // Check for changes every second

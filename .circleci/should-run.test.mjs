@@ -16,7 +16,7 @@ scenario('Source code',{'src/main.js':'export const x=1;\n'},'full');
 scenario('Mixed docs and code',{'README.md':'hello\n','src/main.js':'x\n'},'full');
 scenario('CI configuration', {'.circleci/config.yml':'version: 2.1\n'},'full');
 scenario('Lockfile', {'package-lock.json':'{}\n'},'full');
-scenario('HTML lessons', {'lesson.html':'<p>Hello</p>\n'},'full');
+scenario('HTML page', {'page.html':'<p>Hello</p>\n'},'full');
 scenario('Unknown Markdown',{'src/content.md':'content\n'},'full');
 scenario('README directory is unknown',{'README-folder/code.md':'content\n'},'full');
 scenario('License script is code',{'LICENSE-tool.sh':'echo test\n'},'full');

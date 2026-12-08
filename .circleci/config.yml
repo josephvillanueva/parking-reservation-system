@@ -26,22 +26,22 @@ jobs:
           working_directory: ~/project/.
           command: "yarn install --frozen-lockfile"
       - run:
-          name: "yarn test --ci --runInBand"
+          name: "yarn test"
           working_directory: ~/project/.
-          command: "yarn test --ci --runInBand"
+          command: "yarn test"
       - run:
           name: "yarn lint"
           working_directory: ~/project/.
           command: |
             config_found=false
-            for config in .eslintrc .eslintrc.json .eslintrc.js .eslintrc.cjs .eslintrc.yml .eslintrc.yaml; do
+            for config in eslint.config.js eslint.config.mjs eslint.config.cjs eslint.config.ts eslint.config.mts eslint.config.cts; do
               if [ -f "$config" ]; then
                 config_found=true
                 break
               fi
             done
             if [ "$config_found" != true ]; then
-              echo "Missing ESLint configuration; next lint would open an interactive setup prompt." >&2
+              echo "Missing ESLint flat configuration; eslint . cannot run without it." >&2
               exit 1
             fi
             yarn lint

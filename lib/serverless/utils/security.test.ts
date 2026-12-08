@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest"
 import { hashPassword, verifyPassword } from "./security"
 
 describe("password security", () => {
