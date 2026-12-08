@@ -192,25 +192,6 @@ const ParkingSlotItem: React.FC<any> = ({ idx, parkingSlot, onUnpark }) => {
     ) : null
   }
 
-  const getRunningBill = (parkingSlot: any) => {
-    return parkingSlot.vehicle ? (
-      parkingSlot.vehicle.totalBill !== null ? (
-        <Flex direction="row" alignItems="start" mt={3}>
-          <Text size="sm">Running Fee:</Text>
-          <Tag
-            size={"md"}
-            borderRadius="full"
-            variant="solid"
-            bg="green.400"
-            textAlign="center"
-            ml={2}
-          >
-            P{currencyFormat(parkingSlot.vehicle.totalBill)}
-          </Tag>
-        </Flex>
-      ) : null
-    ) : null
-  }
 
   const getIsContinuousRate = (parkingSlot: any) => {
     return parkingSlot.vehicle ? (
@@ -332,7 +313,6 @@ const ParkingSlotItem: React.FC<any> = ({ idx, parkingSlot, onUnpark }) => {
                 {getCheckOutTime(parkingSlot)}
                 {getLastFeePaid(parkingSlot)}
                 {getTotalFeePaid(parkingSlot)}
-                {/* {getRunningBill(parkingSlot)} */}
                 {getIsContinuousRate(parkingSlot)}
                 {getHoursParked(parkingSlot)}
               </Flex>

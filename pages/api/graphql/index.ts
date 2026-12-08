@@ -1,11 +1,10 @@
-/* eslint-disable no-empty */
 import "reflect-metadata"
 import { ApolloServer } from "@apollo/server"
 import { startServerAndCreateNextHandler } from "@as-integrations/next"
 import type { NextApiRequest, NextApiResponse } from "next"
 import { buildSchema } from "type-graphql"
 
-import { AppDataSource } from "../../../lib/serverless/utils/db"
+import { getDataSource } from "../../../lib/serverless/utils/db"
 import { ParkingLotResolver } from "../../../lib/serverless/graphql/resolvers/ParkingLotResolver"
 import { VehicleResolver } from "../../../lib/serverless/graphql/resolvers/VehicleResolver"
 import { UserResolver } from "../../../lib/serverless/graphql/resolvers/UserResolver"
@@ -23,9 +22,7 @@ const apolloServer = new ApolloServer<IContext>({
 
 const graphqlHandler = startServerAndCreateNextHandler<NextApiRequest, IContext>(apolloServer, {
   context: async (req, res) => {
-    try {
-      await AppDataSource.initialize()
-    } catch (_) {}
+    await getDataSource()
 
     return {
       req,

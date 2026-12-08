@@ -1,6 +1,5 @@
 import { Resolver, Arg, Authorized, Query } from "type-graphql"
 import { Vehicle } from "../../entities/Vehicle"
-import { getRate } from "../../utils/rate"
 
 @Resolver()
 export class VehicleResolver {

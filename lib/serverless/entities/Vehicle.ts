@@ -101,9 +101,6 @@ export class Vehicle extends BaseEntity {
         newHoursParked -= FLAT_RATE_DURATION - Math.ceil(currentHoursParked)
       }
 
-      console.log("currentHoursParked", currentHoursParked)
-      console.log("totalHoursParked", totalHoursParked)
-      console.log("newHoursParked", newHoursParked)
 
       return await getRate({
         _parkingSlotType: this.parkingSlot?.type,
@@ -119,34 +116,6 @@ export class Vehicle extends BaseEntity {
     })
   }
 
-  // @Field(() => Number)
-  // async continuousBill(checkOutTime?: Date): Promise<number> {
-  //   if (
-  //     this.checkInTime &&
-  //     this.checkOutTime &&
-  //     this.lastCheckInTime &&
-  //     checkOutTime
-  //   ) {
-  //     const totalHoursPaid = getHoursDiff(this.checkInTime, this.checkOutTime)
-  //     const hoursToPay = getHoursDiff(this.lastCheckInTime, checkOutTime)
-
-  //     if (totalHoursPaid + hoursToPay <= FLAT_RATE_DURATION) {
-  //       return 0
-  //     } else {
-  //       return await getRate({
-  //         _parkingSlotType: this.parkingSlot?.type,
-  //         _hours: hoursToPay,
-  //         _isContinuous: this.isContinuousRate,
-  //       })
-  //     }
-  //   }
-
-  //   return await getRate({
-  //     _parkingSlotType: this.parkingSlot?.type,
-  //     _checkInTime: this.checkInTime,
-  //     _checkOutTime: checkOutTime ? checkOutTime : this.checkOutTime,
-  //   })
-  // }
 
   _isContinuousRate(newCheckInTime: Date): boolean {
     if (this.checkOutTime) {

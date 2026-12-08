@@ -20,7 +20,6 @@ import {
 import DatePicker from "react-datepicker"
 import "react-datepicker/dist/react-datepicker.css"
 import { Form, Formik } from "formik"
-import { useRouter, withRouter } from "next/router"
 import { UNPARK } from "../mutations"
 import CustomDateInput from "./CustomDateInput"
 import moment from "moment"
@@ -28,173 +27,170 @@ import { currencyFormat } from "../utils"
 import { ParkingType } from "../types"
 import { GET_FEE_TO_PAY } from "../queries"
 
-const UnparkModal: React.FC<any> = ({
+interface UnparkModalProps {
+  fetchParkingSlots?: () => Promise<void>
+  parkingSlot: any
+  isOpen: boolean
+  onClose: () => void
+}
+
+const UnparkModal: React.FC<UnparkModalProps> = ({
   fetchParkingSlots,
   parkingSlot,
   isOpen,
-  onOpen,
   onClose,
-  feeSummaryModal,
-  setLastFee,
 }) => {
-  const router = useRouter()
   const toast = useToast()
   const [unpark] = useMutation(UNPARK)
-  const [getFee, { loading, error, data }] = useLazyQuery(GET_FEE_TO_PAY, {
+  const [getFee, { loading, data }] = useLazyQuery(GET_FEE_TO_PAY, {
     fetchPolicy: "no-cache",
   })
   const [checkOutTime, setCheckOutTime] = useState<Date | null>(new Date())
   const [errorMessage, setErrorMessage] = useState<string>("")
+  const vehicle = parkingSlot?.vehicle
 
   useEffect(() => {
-    if (parkingSlot) {
-      setCheckOutTime(new Date(parkingSlot.vehicle.lastCheckInTime))
+    if (vehicle?.lastCheckInTime) {
+      setCheckOutTime(new Date(vehicle.lastCheckInTime))
     }
-  }, [parkingSlot])
+    setErrorMessage("")
+  }, [vehicle])
 
   useEffect(() => {
-    if (parkingSlot && parkingSlot.vehicle && checkOutTime) {
-      console.log(checkOutTime)
-      updateFee()
+    if (vehicle && checkOutTime) {
+      getFee({
+        variables: { id: parseInt(vehicle.id), checkOutTime },
+      }).catch(() => setErrorMessage("Could not calculate the fee."))
     }
-  }, [parkingSlot, checkOutTime])
-
-  const updateFee = async () => {
-    await getFee({
-      variables: { id: parseInt(parkingSlot.vehicle.id), checkOutTime },
-    })
-  }
+  }, [vehicle, checkOutTime, getFee])
 
   const getFeeDisplay = () => {
     if (loading) {
       return <Spinner size="sm" />
-    } else {
-      if (data && data.getFeeToPay) {
-        return `P${currencyFormat(data.getFeeToPay)}`
-      }
     }
-
+    if (data && data.getFeeToPay) {
+      return `P${currencyFormat(data.getFeeToPay)}`
+    }
     return "P0.00"
   }
 
-  const onSubmit = async (values: any) => {
+  const onSubmit = async () => {
     setErrorMessage("")
 
-    const { data, errors } = await unpark({
-      variables: {
-        args: {
-          parkingSlotId: parseInt(parkingSlot.id),
-          checkOutTime,
+    let result
+    try {
+      result = await unpark({
+        variables: {
+          args: {
+            parkingSlotId: parseInt(parkingSlot.id),
+            checkOutTime,
+          },
         },
-      },
+      })
+    } catch (_) {
+      setErrorMessage("Checkout failed. Please try again.")
+      return
+    }
+
+    const response = result.data?.unpark
+    if (!response || response.errorMessage) {
+      setErrorMessage(response?.errorMessage ?? "Checkout failed. Please try again.")
+      return
+    }
+
+    toast({
+      title: "Checkout Success",
+      description: `Vehicle with plate number ${
+        response.vehicle.plateNumber
+      } has successfully been checked out! Total fee paid is P${currencyFormat(
+        response.vehicle.lastBillPaid
+      )}.`,
+      status: "success",
+      duration: 9000,
+      isClosable: true,
+      position: "top",
     })
 
-    if (data.unpark.errorMessage) {
-      setErrorMessage(data.unpark.errorMessage)
-    } else {
-      toast({
-        title: "Checkout Success",
-        description: `Vehicle with plate number ${
-          data.unpark.vehicle.plateNumber
-        } has successfully been checked out! Total fee paid is P${currencyFormat(
-          data.unpark.vehicle.lastBillPaid
-        )}.`,
-        status: "success",
-        duration: 9000,
-        isClosable: true,
-        position: "top",
-      })
+    onClose()
 
-      onClose()
-
-      if (fetchParkingSlots) {
-        await fetchParkingSlots()
-      }
+    if (fetchParkingSlots) {
+      await fetchParkingSlots()
     }
   }
 
-  const getMaxTime = () => {
-    const maxDate = moment().toDate()
-    maxDate.setHours(23)
-    maxDate.setMinutes(59)
-    return maxDate
-  }
+  if (!vehicle) return null
 
   return (
-    <>
-      <Modal isOpen={isOpen} onClose={onClose}>
-        <ModalOverlay />
-        <ModalContent>
-          <Formik initialValues={{}} onSubmit={onSubmit}>
-            {({ values, handleChange, isSubmitting, errors }) => (
-              <Form>
-                <ModalHeader>Checkout a Car</ModalHeader>
-                <ModalCloseButton />
-                <ModalBody>
-                  <Box>
-                    <Text mb={1}>
-                      Slot Type: <b>{ParkingType[parkingSlot.type]}</b>
-                    </Text>
-                    <Text mb={1}>
-                      Plate Number: <b>{parkingSlot.vehicle.plateNumber}</b>
-                    </Text>
-                    <Text mb={1}>
-                      Last Check In Time:{" "}
-                      <b>
-                        {moment(parkingSlot.vehicle.lastCheckInTime).format(
-                          "MMM D, YYYY, h:mm A"
-                        )}
-                      </b>
-                    </Text>
-                    <Text mb={1}>Check Out Time:</Text>
-                    <DatePicker
-                      name="checkOutTime"
-                      required
-                      selected={checkOutTime}
-                      minDate={moment(
-                        parkingSlot?.vehicle?.checkOutTime
-                      ).toDate()}
-                      onChange={(date) => setCheckOutTime(date)}
-                      showTimeSelect
-                      dateFormat="MMM d, yyyy h:mm aa"
-                      timeIntervals={1}
-                      customInput={<CustomDateInput />}
-                    />
-                    <Text mt={1}>
-                      Fee: <b>{getFeeDisplay()}</b>
-                    </Text>
-                  </Box>
-                  {errorMessage.length ? (
-                    <Alert status="error" mt={4}>
-                      <AlertIcon />
-                      {errorMessage}
-                    </Alert>
-                  ) : null}
-                </ModalBody>
+    <Modal isOpen={isOpen} onClose={onClose}>
+      <ModalOverlay />
+      <ModalContent>
+        <Formik initialValues={{}} onSubmit={onSubmit}>
+          {({ isSubmitting }) => (
+            <Form>
+              <ModalHeader>Checkout a Car</ModalHeader>
+              <ModalCloseButton />
+              <ModalBody>
+                <Box>
+                  <Text mb={1}>
+                    Slot Type: <b>{ParkingType[parkingSlot.type]}</b>
+                  </Text>
+                  <Text mb={1}>
+                    Plate Number: <b>{vehicle.plateNumber}</b>
+                  </Text>
+                  <Text mb={1}>
+                    Last Check In Time:{" "}
+                    <b>
+                      {moment(vehicle.lastCheckInTime).format(
+                        "MMM D, YYYY, h:mm A"
+                      )}
+                    </b>
+                  </Text>
+                  <Text mb={1}>Check Out Time:</Text>
+                  <DatePicker
+                    name="checkOutTime"
+                    required
+                    selected={checkOutTime}
+                    minDate={moment(vehicle.lastCheckInTime).toDate()}
+                    onChange={(date) => setCheckOutTime(date)}
+                    showTimeSelect
+                    dateFormat="MMM d, yyyy h:mm aa"
+                    timeIntervals={1}
+                    customInput={<CustomDateInput />}
+                  />
+                  <Text mt={1}>
+                    Fee: <b>{getFeeDisplay()}</b>
+                  </Text>
+                </Box>
+                {errorMessage.length ? (
+                  <Alert status="error" mt={4}>
+                    <AlertIcon />
+                    {errorMessage}
+                  </Alert>
+                ) : null}
+              </ModalBody>
 
-                <ModalFooter>
-                  <Flex justifyContent="space-between" w="100%">
-                    <Button
-                      type="submit"
-                      _hover={{ opacity: 0.8 }}
-                      bg="#37b47e"
-                      color="white"
-                      isLoading={isSubmitting}
-                    >
-                      Checkout
-                    </Button>
-                    <Button colorScheme="blue" onClick={onClose}>
-                      Close
-                    </Button>
-                  </Flex>
-                </ModalFooter>
-              </Form>
-            )}
-          </Formik>
-        </ModalContent>
-      </Modal>
-    </>
+              <ModalFooter>
+                <Flex justifyContent="space-between" w="100%">
+                  <Button
+                    type="submit"
+                    _hover={{ opacity: 0.8 }}
+                    bg="#37b47e"
+                    color="white"
+                    isLoading={isSubmitting}
+                  >
+                    Checkout
+                  </Button>
+                  <Button colorScheme="blue" onClick={onClose}>
+                    Close
+                  </Button>
+                </Flex>
+              </ModalFooter>
+            </Form>
+          )}
+        </Formik>
+      </ModalContent>
+    </Modal>
   )
 }
 
-export default withRouter(UnparkModal)
+export default UnparkModal

@@ -1,6 +1,3 @@
-import React, { useEffect } from "react"
-import { useRouter } from "next/router"
-import { useLazyQuery, useQuery } from "@apollo/client"
 import { ME } from "../queries"
 import client from "../../apollo-client"
 
@@ -95,7 +92,9 @@ export function withoutAuth(gssp: any) {
             me: data.me,
           },
         }
-    } catch (_) {}
+    } catch (_) {
+      // The session could not be verified, so treat the visitor as signed out.
+    }
 
     return {
       props: {
