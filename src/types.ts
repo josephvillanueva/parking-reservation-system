@@ -2,14 +2,5 @@ export type ParkingLotQuery = {
   id?: string
 }
 
-export enum ParkingType {
-  SP = 1,
-  MP = 2,
-  LP = 3,
-}
-
-export enum VehicleSize {
-  S = 1,
-  M = 2,
-  L = 3,
-}
+// The size enums are owned by the domain layer and shared with the UI.
+export { ParkingType, VehicleSize } from "../lib/serverless/domain/sizes"

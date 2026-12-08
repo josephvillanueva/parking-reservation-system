@@ -10,7 +10,10 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:ci-gate": "node .circleci/should-run.test.mjs"
+    "test:ci-gate": "node .circleci/should-run.test.mjs",
+    "db:migrate": "tsx scripts/migrate.ts up",
+    "db:migrate:revert": "tsx scripts/migrate.ts revert",
+    "db:migrate:status": "tsx scripts/migrate.ts status"
   },
   "dependencies": {
     "@apollo/client": "^3.6.6",
@@ -34,7 +37,8 @@
     "react-dom": "^18.3.1",
     "reflect-metadata": "^0.2.2",
     "type-graphql": "2.0.0-rc.3",
-    "typeorm": "^1.1.3"
+    "typeorm": "^1.1.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@babel/core": "^7.29.6",
@@ -50,6 +54,7 @@
     "babel-plugin-transform-typescript-metadata": "^0.3.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "15.5.29",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.75.0",
     "vite": "^8.4.2",
