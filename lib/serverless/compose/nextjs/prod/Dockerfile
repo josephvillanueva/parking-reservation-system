@@ -1,17 +1,17 @@
-FROM node:alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
 RUN npm install --global pm2
 
-COPY ./package*.json ./
-RUN npm install --force --legacy-peer-deps
+COPY package.json yarn.lock ./
+RUN yarn install --frozen-lockfile
 
 COPY . .
 
-RUN npm run build
+RUN yarn build
 
-EXPOSE 3000
+EXPOSE 80
 
 USER node
 

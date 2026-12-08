@@ -1,3 +1,4 @@
+import { expect, test } from "vitest"
 import { FLAT_RATE, getRate } from "../lib/serverless/utils/rate"
 import { ParkingType } from "../src/types"
 

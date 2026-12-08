@@ -26,7 +26,6 @@ import { useRouter, withRouter } from "next/router"
 import { GET_ENTRY_POINTS_BY_ID, GET_VEHICLE_BY_PLATE_NUMBER } from "../queries"
 import { ParkingLotQuery, VehicleSize } from "../types"
 import { PARK } from "../mutations"
-import moment from "moment"
 import CustomDateInput from "./CustomDateInput"
 
 const ParkModal: React.FC<any> = ({ fetchParkingSlots }) => {
@@ -34,10 +33,12 @@ const ParkModal: React.FC<any> = ({ fetchParkingSlots }) => {
   const toast = useToast()
   const { id }: ParkingLotQuery = router.query
   const { isOpen, onOpen, onClose } = useDisclosure()
+  const parkingLotId = Number(id)
   const entryPointsQuery = useQuery(GET_ENTRY_POINTS_BY_ID, {
-    variables: { id: parseInt(id ? id : "1") },
+    variables: { id: parkingLotId },
+    skip: !Number.isSafeInteger(parkingLotId) || parkingLotId < 1,
   })
-  const [getVehicle, { loading, error, data }] = useLazyQuery(
+  const [getVehicle, { data }] = useLazyQuery(
     GET_VEHICLE_BY_PLATE_NUMBER,
     { fetchPolicy: "no-cache" }
   )
@@ -92,20 +93,27 @@ const ParkModal: React.FC<any> = ({ fetchParkingSlots }) => {
   const onSubmit = async (values: any) => {
     setErrorMessage("")
 
-    const { data, errors } = await park({
-      variables: {
-        args: {
-          ...values,
-          checkInTime,
-          parkingLotId: parseInt(id ? id : "1"),
-          entryPointId: parseInt(values.entryPointId),
-          size: parseInt(carSize),
+    let result
+    try {
+      result = await park({
+        variables: {
+          args: {
+            plateNumber: values.plateNumber,
+            checkInTime,
+            parkingLotId,
+            entryPointId: parseInt(values.entryPointId),
+            size: parseInt(carSize),
+          },
         },
-      },
-    })
+      })
+    } catch (_) {
+      setErrorMessage("Parking failed. Please try again.")
+      return
+    }
 
-    if (data.park.errorMessage) {
-      setErrorMessage(data.park.errorMessage)
+    const data = result.data
+    if (!data?.park || data.park.errorMessage) {
+      setErrorMessage(data?.park?.errorMessage ?? "Parking failed. Please try again.")
     } else {
       toast({
         title: "Parking Success",
@@ -132,15 +140,12 @@ const ParkModal: React.FC<any> = ({ fetchParkingSlots }) => {
 
   const onPlateNumberChange = async (e: any, handleChange: any) => {
     handleChange(e)
-    await getVehicle({ variables: { plateNumber: e.target.value } })
+    const plateNumber = e.target.value.trim()
+    if (plateNumber) {
+      await getVehicle({ variables: { plateNumber } })
+    }
   }
 
-  const getMaxTime = () => {
-    const maxDate = moment().toDate()
-    maxDate.setHours(23)
-    maxDate.setMinutes(59)
-    return maxDate
-  }
 
   return (
     <>
@@ -165,7 +170,7 @@ const ParkModal: React.FC<any> = ({ fetchParkingSlots }) => {
             }}
             onSubmit={onSubmit}
           >
-            {({ values, handleChange, isSubmitting, errors }) => (
+            {({ values, handleChange, isSubmitting }) => (
               <Form>
                 <ModalHeader>Park a Car</ModalHeader>
                 <ModalCloseButton />
@@ -185,8 +190,7 @@ const ParkModal: React.FC<any> = ({ fetchParkingSlots }) => {
                   <Box mt={2}>
                     <Text>Plate Number:</Text>
                     <Input
-                      min={1}
-                      max={20}
+                      maxLength={20}
                       type="text"
                       name="plateNumber"
                       required

@@ -2,6 +2,7 @@ import React from "react"
 import { useMutation } from "@apollo/client"
 import {
   useDisclosure,
+  useToast,
   Button,
   Modal,
   ModalOverlay,
@@ -27,6 +28,7 @@ const AddParkingLotModal: React.FC<AddParkingLotModalProps> = ({
 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure()
   const [createParkingLot] = useMutation(CREATE_PARKING_LOT)
+  const toast = useToast()
 
   return (
     <>
@@ -51,9 +53,28 @@ const AddParkingLotModal: React.FC<AddParkingLotModalProps> = ({
               entryPointsCount: 3,
             }}
             onSubmit={async (values) => {
-              const { data, errors } = await createParkingLot({
-                variables: { args: values },
-              })
+              try {
+                await createParkingLot({
+                  variables: {
+                    args: {
+                      sCount: Number(values.sCount),
+                      mCount: Number(values.mCount),
+                      lCount: Number(values.lCount),
+                      entryPointsCount: Number(values.entryPointsCount),
+                    },
+                  },
+                })
+              } catch (error) {
+                toast({
+                  title: "Could not create the parking lot",
+                  description: error instanceof Error ? error.message : undefined,
+                  status: "error",
+                  duration: 9000,
+                  isClosable: true,
+                  position: "top",
+                })
+                return
+              }
 
               if (fetchParkingLots) {
                 await fetchParkingLots()
@@ -62,7 +83,7 @@ const AddParkingLotModal: React.FC<AddParkingLotModalProps> = ({
               onClose()
             }}
           >
-            {({ values, handleChange, isSubmitting, errors }) => (
+            {({ values, handleChange, isSubmitting }) => (
               <Form>
                 <ModalHeader>Add Parking Lot</ModalHeader>
                 <ModalCloseButton />

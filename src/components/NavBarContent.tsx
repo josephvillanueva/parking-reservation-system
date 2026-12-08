@@ -77,11 +77,14 @@ const NavBarContent: React.FC<any> = ({
   return (
     <>
       <Box>
-        <NextLink href="/">
-          <Link _hover={{ fontStyle: "", opacity: 0.7 }} transition="0.4s">
-            <Heading size="lg">oo parking!</Heading>
-          </Link>
-        </NextLink>
+        <Link
+          as={NextLink}
+          href="/"
+          _hover={{ textDecoration: "none", opacity: 0.7 }}
+          transition="0.4s"
+        >
+          <Heading size="lg">Slotwise</Heading>
+        </Link>
       </Box>
       <Flex direction={{ base: "column", lg: "row" }}>
         {renderNavButtons()}

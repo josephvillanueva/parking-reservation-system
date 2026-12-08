@@ -16,9 +16,7 @@ import { LOGIN } from "../src/mutations"
 import { useMutation } from "@apollo/client"
 import { toErrorMap, withoutAuth } from "../src/utils"
 
-interface loginProps {}
-
-const Login: React.FC<loginProps> = () => {
+const Login: React.FC = () => {
   const [show, setShow] = React.useState(false)
   const [login] = useMutation(LOGIN)
   const router = useRouter()
@@ -49,7 +47,13 @@ const Login: React.FC<loginProps> = () => {
           initialValues={{ username: "", password: "" }}
           validate={validate}
           onSubmit={async (values, { setErrors, resetForm }) => {
-            const response = await login({ variables: values })
+            let response
+            try {
+              response = await login({ variables: values })
+            } catch (_) {
+              setErrors({ password: "Sign in failed. Please try again." })
+              return
+            }
             if (response.data?.login.errors) {
               setErrors(toErrorMap(response.data?.login.errors))
             } else if (response.data?.login.user) {
@@ -110,7 +114,7 @@ const Login: React.FC<loginProps> = () => {
   )
 }
 
-export const getServerSideProps = withoutAuth((context: any) => {
+export const getServerSideProps = withoutAuth(() => {
   return { props: {} }
 })
 

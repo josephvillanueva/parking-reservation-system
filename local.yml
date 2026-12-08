@@ -1,8 +1,6 @@
-version: "3"
-
 volumes:
-  paymongo_local_postgres_data: {}
-  paymongo_local_postgres_data_backups: {}
+  slotwise_local_postgres_data: {}
+  slotwise_local_postgres_data_backups: {}
 
 services:
   nextjs:
@@ -11,10 +9,9 @@ services:
       dockerfile: ./lib/serverless/compose/nextjs/dev/Dockerfile
     depends_on:
       - postgres
-      - redis
     volumes:
-      - .:/usr/src/app/my-app
-      - /usr/src/app/my-app/node_modules
+      - .:/usr/src/app/slotwise
+      - /usr/src/app/slotwise/node_modules
     ports:
       - "3000:3000"
 
@@ -22,16 +19,12 @@ services:
     build:
       context: .
       dockerfile: ./lib/serverless/compose/postgres/Dockerfile
-    image: paymongo_production_postgres
-    container_name: paymongo_local_postgres
+    image: slotwise_local_postgres
+    container_name: slotwise_local_postgres
     volumes:
-      - paymongo_local_postgres_data:/var/lib/postgresql/data:Z
-      - paymongo_local_postgres_data_backups:/backups:z
+      - slotwise_local_postgres_data:/var/lib/postgresql/data:Z
+      - slotwise_local_postgres_data_backups:/backups:z
     env_file:
       - ./.envs/.local/.postgres
     ports:
       - "5432:5432"
-
-  redis:
-    image: redis:6
-    container_name: paymongo_local_redis

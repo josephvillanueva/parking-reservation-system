@@ -3,21 +3,19 @@ import {
   Mutation,
   Arg,
   Authorized,
-  Ctx,
   Query,
   Field,
   ObjectType,
 } from "type-graphql"
-import { Equal, MoreThanOrEqual } from "typeorm"
+import { MoreThanOrEqual } from "typeorm"
 
-import { ParkingType } from "../../../../src/types"
+import { ParkingType, VehicleSize } from "../../../../src/types"
 import { EntryPoint } from "../../entities/EntryPoint"
 import { EntryPointToParkingSlotDistance } from "../../entities/EntryPointToParkingSlotDistance"
 import { ParkingLot } from "../../entities/ParkingLot"
 import { ParkingSlot } from "../../entities/ParkingSlot"
 import { Vehicle } from "../../entities/Vehicle"
-import { getHoursDiff, getRate } from "../../utils/rate"
-import type { IContext } from "../../utils/types"
+import { getHoursDiff } from "../../utils/rate"
 import { ParkArgs, ParkingLotArgs, UnparkArgs } from "../args/ParkingLotArgs"
 
 @ObjectType()
@@ -29,6 +27,16 @@ class ParkResponse {
   vehicle?: Vehicle | undefined | null
 }
 
+const MAX_SLOTS_PER_SIZE = 20
+const MIN_ENTRY_POINTS = 3
+const MAX_ENTRY_POINTS = 10
+
+function assertIntegerInRange(value: number, min: number, max: number, label: string): void {
+  if (!Number.isInteger(value) || value < min || value > max) {
+    throw new Error(`${label} must be a whole number from ${min} to ${max}.`)
+  }
+}
+
 @Resolver()
 export class ParkingLotResolver {
   randomInteger = (min: number, max: number): number =>
@@ -37,32 +45,36 @@ export class ParkingLotResolver {
   @Mutation(() => ParkingLot, { nullable: true })
   @Authorized()
   async createParkingLot(
-    @Arg("args") { sCount, mCount, lCount, entryPointsCount }: ParkingLotArgs,
-    @Ctx() context: IContext
+    @Arg("args") { sCount, mCount, lCount, entryPointsCount }: ParkingLotArgs
   ): Promise<ParkingLot> {
+    assertIntegerInRange(sCount, 1, MAX_SLOTS_PER_SIZE, "Small slot count")
+    assertIntegerInRange(mCount, 1, MAX_SLOTS_PER_SIZE, "Medium slot count")
+    assertIntegerInRange(lCount, 1, MAX_SLOTS_PER_SIZE, "Large slot count")
+    assertIntegerInRange(entryPointsCount, MIN_ENTRY_POINTS, MAX_ENTRY_POINTS, "Entry point count")
+
     const parkingLot: ParkingLot = await ParkingLot.create({
       entryPointsCount,
     }).save()
     const entryPoints: EntryPoint[] = []
     let parkingSlot: any
 
-    // Create parking Entry Points based on count of entry points
-    for (let [idx, _] of Array(entryPointsCount).entries()) {
-      let entryPoint = await EntryPoint.create({
+    // Entry points are named Entry Point A, B, C and so on.
+    for (const idx of Array(entryPointsCount).keys()) {
+      const entryPoint = await EntryPoint.create({
         name: `Entry Point ${String.fromCharCode(97 + idx).toUpperCase()}`,
         parkingLot,
       }).save()
       entryPoints.push(entryPoint)
     }
 
-    // Create Parking Slots, based on count of each size
-    for (let _ of Array(sCount)) {
+    // Create the slots for each size. Every slot gets a distance to every entry point.
+    for (const _ of Array(sCount)) {
       parkingSlot = await ParkingSlot.create({
         type: ParkingType.SP,
         parkingLot,
       }).save()
 
-      for (let entryPoint of entryPoints) {
+      for (const entryPoint of entryPoints) {
         await EntryPointToParkingSlotDistance.create({
           parkingSlot,
           entryPoint,
@@ -71,13 +83,13 @@ export class ParkingLotResolver {
       }
     }
 
-    for (let _ of Array(mCount)) {
+    for (const _ of Array(mCount)) {
       parkingSlot = await ParkingSlot.create({
         type: ParkingType.MP,
         parkingLot,
       }).save()
 
-      for (let entryPoint of entryPoints) {
+      for (const entryPoint of entryPoints) {
         await EntryPointToParkingSlotDistance.create({
           parkingSlot,
           entryPoint,
@@ -86,13 +98,13 @@ export class ParkingLotResolver {
       }
     }
 
-    for (let _ of Array(lCount)) {
+    for (const _ of Array(lCount)) {
       parkingSlot = await ParkingSlot.create({
         type: ParkingType.LP,
         parkingLot,
       }).save()
 
-      for (let entryPoint of entryPoints) {
+      for (const entryPoint of entryPoints) {
         await EntryPointToParkingSlotDistance.create({
           parkingSlot,
           entryPoint,
@@ -110,8 +122,23 @@ export class ParkingLotResolver {
     @Arg("args")
     { parkingLotId, entryPointId, plateNumber, size, checkInTime }: ParkArgs
   ): Promise<ParkResponse> {
-    // Search for the nearest compatible parking space from entrance
-    let parkingSlot = await ParkingSlot.findOne({
+    plateNumber = plateNumber.trim()
+    if (!plateNumber || plateNumber.length > 20) {
+      return { errorMessage: "Plate number must contain 1 to 20 characters." }
+    }
+    if (!Object.values(VehicleSize).includes(size)) {
+      return { errorMessage: "Select a valid vehicle size." }
+    }
+
+    const entryPoint = await EntryPoint.findOne({
+      where: { id: entryPointId, parkingLot: { id: parkingLotId } },
+    })
+    if (!entryPoint) {
+      return { errorMessage: "Entry point not found for this parking lot." }
+    }
+
+    // Find the nearest available slot from the chosen entrance that fits the vehicle.
+    const parkingSlot = await ParkingSlot.findOne({
       where: {
         isAvailable: true,
         parkingLot: { id: parkingLotId },
@@ -129,34 +156,11 @@ export class ParkingLotResolver {
       },
     })
 
-    // if (!parkingSlot) {
-    //   parkingSlot = await ParkingSlot.findOne({
-    //     where: {
-    //       isAvailable: true,
-    //       parkingLot: { id: parkingLotId },
-    //       entryPointDistances: { entryPoint: { id: entryPointId } },
-    //       type: MoreThanOrEqual(size),
-    //     },
-    //     relations: {
-    //       vehicle: true,
-    //       entryPointDistances: { entryPoint: true },
-    //       parkingLot: true,
-    //     },
-    //     order: {
-    //       entryPointDistances: { distance: "ASC" },
-    //       type: "ASC",
-    //     },
-    //   })
-    // }
 
     if (parkingSlot) {
       let vehicle = await Vehicle.findOne({
         where: { plateNumber },
         relations: { parkingSlot: true, lastParkingLot: true },
-      })
-
-      let entryPoint = await EntryPoint.findOne({
-        where: { id: entryPointId },
       })
 
       if (!vehicle) {
@@ -279,7 +283,7 @@ export class ParkingLotResolver {
       }
 
       const totalBill = await vehicle.totalBill(newCheckOutTime)
-      let totalContinuousBill =
+      const totalContinuousBill =
         parseFloat(vehicle.totalContinuousBill.toString()) +
         parseFloat(totalBill.toString())
 

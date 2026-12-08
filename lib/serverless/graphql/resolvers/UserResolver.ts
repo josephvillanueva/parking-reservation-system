@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unused-vars */
 import {
   Arg,
   Authorized,
@@ -37,10 +36,14 @@ export class UserResolver {
     @Arg("firstName") firstName: string,
     @Arg("lastName") lastName: string,
     @Arg("username") username: string,
-    @Arg("password") password: string,
-    @Ctx() context: IContext
+    @Arg("password") password: string
   ): Promise<User> {
+    // Only the first account can self-register; it becomes the operator account.
     if (await User.count() > 0) throw new Error("Registration is closed")
+    firstName = firstName.trim()
+    lastName = lastName.trim()
+    username = username.trim()
+    if (!firstName || !lastName) throw new Error("First and last name are required")
     if (username.length < 3 || username.length > 64) throw new Error("Username must contain 3 to 64 characters")
     if (password.length < 12 || password.length > 128) throw new Error("Password must contain 12 to 128 characters")
     const user = await User.create({

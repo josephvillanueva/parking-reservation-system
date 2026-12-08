@@ -9,7 +9,7 @@ interface RateArgs {
   _checkInTime?: Date | undefined | null
   _checkOutTime?: Date | undefined | null
   _hours?: number
-  _isContinuous?: Boolean
+  _isContinuous?: boolean
 }
 
 export const getHoursDiff = (

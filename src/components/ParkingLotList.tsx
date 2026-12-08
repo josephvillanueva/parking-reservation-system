@@ -19,7 +19,7 @@ const ParkingLotList: React.FC<any> = ({ loading, parkingLots }) => {
         })
       ) : (
         <Heading size="lg" opacity={0.7}>
-          {"<"}There are no parking lots yet. {">"}
+          No parking lots yet. Use Add Parking Lot to create one.
         </Heading>
       )}
     </SimpleGrid>
